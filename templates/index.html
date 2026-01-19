@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Network Ping Monitor</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <header class="header">
+            <div class="header-content">
+                <h1>🌐 Network Ping Monitor</h1>
+                <div class="current-time" id="currentTime">
+                    <span class="time-label">Current Time:</span>
+                    <span class="time-value" id="timeValue">--:--:--</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- Control Panel -->
+        <div class="control-panel">
+            <div class="control-group">
+                <div class="control-section">
+                    <label for="pingInterval">Ping Interval:</label>
+                    <select id="pingInterval" class="control-select">
+                        <option value="1">1 second</option>
+                        <option value="5" selected>5 seconds</option>
+                        <option value="10">10 seconds</option>
+                        <option value="30">30 seconds</option>
+                        <option value="60">60 seconds</option>
+                    </select>
+                </div>
+                
+                <div class="control-section">
+                    <button id="startBtn" class="btn btn-success">▶ Start Monitoring</button>
+                    <button id="stopBtn" class="btn btn-danger" disabled>⏹ Stop Monitoring</button>
+                </div>
+                
+                <div class="control-section">
+                    <button id="emailReportBtn" class="btn btn-primary">📧 Send Email Report</button>
+                    <button id="emailConfigBtn" class="btn btn-secondary">⚙️ Email Settings</button>
+                </div>
+                
+                <div class="control-section stats">
+                    <div class="stat-item">
+                        <span class="stat-label">Total:</span>
+                        <span class="stat-value" id="totalServers">0</span>
+                    </div>
+                    <div class="stat-item stat-up">
+                        <span class="stat-label">Up:</span>
+                        <span class="stat-value" id="serversUp">0</span>
+                    </div>
+                    <div class="stat-item stat-down">
+                        <span class="stat-label">Down:</span>
+                        <span class="stat-value" id="serversDown">0</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Server Management -->
+        <div class="server-management">
+            <div class="management-header">
+                <h2>Server Management</h2>
+                <div class="management-actions">
+                    <button id="addServerBtn" class="btn btn-primary">+ Add Servers</button>
+                    <button id="importFileBtn" class="btn btn-secondary">📁 Import File</button>
+                    <button id="exportBtn" class="btn btn-secondary">💾 Export List</button>
+                    <button id="clearAllBtn" class="btn btn-danger-outline">🗑 Clear All</button>
+                    <input type="file" id="fileInput" accept=".csv,.txt" style="display: none;">
+                </div>
+            </div>
+
+            <!-- Add Server Modal -->
+            <div id="addServerModal" class="modal" style="display: none;">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h3>Add Servers</h3>
+                        <button class="modal-close" id="closeModalBtn">&times;</button>
+                    </div>
+                    <div class="modal-body">
+                        <p>Enter server information (one per line). Format: <code>hostname/IP</code> or <code>name,hostname/IP</code></p>
+                        <textarea id="serverListInput" placeholder="Example:&#10;Google DNS,8.8.8.8&#10;Cloudflare,1.1.1.1&#10;192.168.1.1&#10;www.google.com" rows="10"></textarea>
+                    </div>
+                    <div class="modal-footer">
+                        <button id="cancelAddBtn" class="btn btn-secondary">Cancel</button>
+                        <button id="saveServersBtn" class="btn btn-primary">Add Servers</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Email Configuration Modal -->
+            <div id="emailConfigModal" class="modal" style="display: none;">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h3>📧 Email Configuration</h3>
+                        <button class="modal-close" id="closeEmailConfigBtn">&times;</button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="form-group">
+                            <label for="smtpServer">SMTP Server:</label>
+                            <input type="text" id="smtpServer" class="form-input" placeholder="smtp.gmail.com">
+                        </div>
+                        <div class="form-group">
+                            <label for="smtpPort">SMTP Port:</label>
+                            <input type="number" id="smtpPort" class="form-input" placeholder="587">
+                        </div>
+                        <div class="form-group">
+                            <label for="senderEmail">Sender Email:</label>
+                            <input type="email" id="senderEmail" class="form-input" placeholder="your-email@gmail.com">
+                        </div>
+                        <div class="form-group">
+                            <label for="senderPassword">Email Password:</label>
+                            <input type="password" id="senderPassword" class="form-input" placeholder="App password (for Gmail)">
+                            <small style="color: #6c757d; font-size: 11px;">
+                                For Gmail: Use <a href="https://myaccount.google.com/apppasswords" target="_blank">App Password</a>, not regular password
+                            </small>
+                        </div>
+                        <div class="form-group">
+                            <label for="recipientEmails">Recipient Emails (one per line):</label>
+                            <textarea id="recipientEmails" class="form-input" rows="3" placeholder="admin@company.com&#10;ops@company.com"></textarea>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button id="testEmailBtn" class="btn btn-secondary">Send Test Email</button>
+                        <button id="cancelEmailConfigBtn" class="btn btn-secondary">Cancel</button>
+                        <button id="saveEmailConfigBtn" class="btn btn-primary">Save Configuration</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Server List Table -->
+            <div class="server-list">
+                <div class="table-header">
+                    <div class="th th-status">Status</div>
+                    <div class="th th-name">Name</div>
+                    <div class="th th-host">Host/IP</div>
+                    <div class="th th-response">Response Time</div>
+                    <div class="th th-downtime">Downtime</div>
+                    <div class="th th-actions">Actions</div>
+                </div>
+                <div id="serverListBody" class="table-body">
+                    <div class="empty-state">
+                        <p>No servers added yet. Click "Add Servers" to get started.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <footer class="footer">
+            <p>Network Ping Monitor v1.0 | Cross-platform Python monitoring tool | Created 2026</p>
+        </footer>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
